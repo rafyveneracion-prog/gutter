@@ -50,7 +50,8 @@ export const mediaType = (name: string) => IMAGE_TYPES[ext(name)] ?? 'applicatio
 
 export interface OpenedComic {
   pages: string[]
-  read: (index: number) => Promise<Blob>
+  /** Every page once, in any order (index = place in `pages`). */
+  eachPage: (onPage: (index: number, blob: Blob) => Promise<void>) => Promise<void>
   comicInfo: string | null
   close: () => Promise<void>
 }
@@ -87,10 +88,12 @@ async function openZip(file: Blob): Promise<OpenedComic> {
   return {
     pages,
     comicInfo,
-    read: async (i) => {
-      const entry = byName.get(pages[i])
-      if (!entry || entry.directory) throw new ArchiveError('Page not found')
-      return entry.getData(new BlobWriter(mediaType(pages[i])))
+    eachPage: async (onPage) => {
+      for (let i = 0; i < pages.length; i++) {
+        const entry = byName.get(pages[i])
+        if (!entry || entry.directory) throw new ArchiveError('Page not found')
+        await onPage(i, await entry.getData(new BlobWriter(mediaType(pages[i]))))
+      }
     },
     close: () => reader.close().then(() => {}),
   }
@@ -114,24 +117,36 @@ async function openRar(file: Blob): Promise<OpenedComic> {
     throw new ArchiveError('This CBR is too big to open on this device. Convert it to CBZ on a computer first.')
   }
   const extractor = await createExtractorFromData({ wasmBinary: await unrarWasm, data })
+  // node-unrar-js only closes the archive (and rewinds it) once a listing or an
+  // extraction has been read to the very end: always run them to completion.
   const names = [...extractor.getFileList().fileHeaders].filter((h) => !h.flags.directory).map((h) => h.name)
   const pages = naturalSort(names.filter(isPage))
+  const index = new Map(pages.map((p, i) => [p, i]))
   const infoName = names.find((n) => n.toLowerCase().endsWith('comicinfo.xml'))
+  // It keeps every extracted file in memory; drop each once it's been used.
+  const forget = (name: string) => delete (extractor as unknown as { dataFiles: Record<string, unknown> }).dataFiles[`*Extracted*/${name}`]
 
-  const extract = (name: string): Uint8Array | null => {
-    // (files is lazy: the loop is what extracts)
-    const { files } = extractor.extract({ files: [name] })
-    for (const f of files) if (f.extraction) return f.extraction
-    return null
+  let comicInfo: string | null = null
+  if (infoName) {
+    for (const f of extractor.extract({ files: [infoName] }).files) {
+      if (f.extraction) comicInfo = new TextDecoder().decode(f.extraction)
+      forget(f.fileHeader.name)
+    }
   }
-  const comicInfo = infoName ? new TextDecoder().decode(extract(infoName) ?? new Uint8Array()) : null
   return {
     pages,
     comicInfo,
-    read: async (i) => {
-      const bytes = extract(pages[i])
-      if (!bytes) throw new ArchiveError('Page not found')
-      return new Blob([bytes as BlobPart], { type: mediaType(pages[i]) })
+    // One pass through the archive (RAR is often "solid": each file can only be
+    // unpacked after the ones before it, so page-by-page access would be slow).
+    eachPage: async (onPage) => {
+      for (const f of extractor.extract({ files: (h) => index.has(h.name) }).files) {
+        const name = f.fileHeader.name
+        if (f.extraction) {
+          const blob = new Blob([f.extraction as BlobPart], { type: mediaType(name) })
+          forget(name)
+          await onPage(index.get(name)!, blob)
+        }
+      }
     },
     close: async () => {
       data = new ArrayBuffer(0)

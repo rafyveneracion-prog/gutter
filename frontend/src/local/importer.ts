@@ -93,15 +93,16 @@ export async function importComic(file: File, autoDetect: boolean, onFraction: (
     }
     const id = (await put('comics', record)) as number
     try {
-      for (let i = 0; i < archive.pages.length; i++) {
-        const blob = await archive.read(i)
+      let stored = 0
+      await archive.eachPage(async (i, blob) => {
         await put('pages', { blob }, [id, i])
         if (i === 0) {
           const cover = await makeCover(blob)
           if (cover) await put('covers', cover, id)
         }
-        onFraction((i + 1) / archive.pages.length)
-      }
+        onFraction(++stored / archive.pages.length)
+      })
+      if (stored !== archive.pages.length) throw new ImportError(`Only ${stored} of ${archive.pages.length} pages could be read.`)
       const done: StoredComic = { ...record, id }
       delete done.importing
       await put('comics', done)
