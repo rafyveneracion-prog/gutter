@@ -1,0 +1,36 @@
+# ---- never upload: your library, database, certificates and keys ----
+backend/data/
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+.env
+.env.*
+!frontend/.env.phone
+
+# ---- never upload comic files (copyrighted, and large) ----
+*.cbz
+*.cbr
+*.cb7
+*.zip
+*.rar
+
+# ---- model files: only the phone version's bubble AI is kept in the repo ----
+*.pt
+*.onnx
+!frontend/models/bubbles-640-int8-v1.onnx
+
+# ---- tools and builds ----
+backend/.venv/
+__pycache__/
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+frontend/dist-phone/
+frontend/tsconfig.tsbuildinfo
+.claude/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
