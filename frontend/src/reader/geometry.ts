@@ -1,14 +1,33 @@
 import type { Box, Direction } from '../api'
 
+/**
+ * Knobs of the reading-order rules. The defaults match the PC (bubbles.py /
+ * panels.py); the phone-only version tunes them to the orders you set by hand
+ * (src/local/learn.ts).
+ */
+export interface OrderTuning {
+  rowOverlap: number // how much two bubbles must overlap vertically to be read side by side
+  clusterGap: number // bubbles closer than this (page fraction) are read through together
+  panels: boolean // read panel by panel
+}
+
+export const DEFAULT_TUNING: OrderTuning = { rowOverlap: 0.5, clusterGap: 0.012, panels: true }
+
+let tuning: OrderTuning = DEFAULT_TUNING
+
+export function setOrderTuning(t: OrderTuning) {
+  tuning = t
+}
+
 /** Same algorithm as sort_reading_order() in backend/app/bubbles.py. */
-export function sortReadingOrder(boxes: Box[], direction: Direction): Box[] {
+export function sortReadingOrder(boxes: Box[], direction: Direction, rowOverlap = tuning.rowOverlap): Box[] {
   type Row = { top: number; bottom: number; minH: number; items: Box[] }
   const rows: Row[] = []
   for (const b of [...boxes].sort((a, c) => a.y - c.y)) {
     const row = rows[rows.length - 1]
     if (row) {
       const overlap = Math.min(row.bottom, b.y + b.h) - Math.max(row.top, b.y)
-      if (overlap > 0.5 * Math.min(b.h, row.minH)) {
+      if (overlap > rowOverlap * Math.min(b.h, row.minH)) {
         row.items.push(b)
         row.bottom = Math.max(row.bottom, b.y + b.h)
         row.minH = Math.min(row.minH, b.h)
@@ -22,8 +41,6 @@ export function sortReadingOrder(boxes: Box[], direction: Direction): Box[] {
 }
 
 // ---- panel-aware order: same as order_bubbles() in backend/app/panels.py ----
-
-const CLUSTER_GAP = 0.012
 
 const GROUP_GAP = 0.006 // bubbles this close (page fraction) are joined
 
@@ -63,7 +80,7 @@ export function bounds(boxes: Box[]): Box {
 }
 
 /** Touching / nearly touching bubbles are read through together. */
-function clusters(boxes: Box[]): Box[][] {
+function clusters(boxes: Box[], gap: number): Box[][] {
   const parent = boxes.map((_, i) => i)
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])))
   for (let i = 0; i < boxes.length; i++)
@@ -72,7 +89,7 @@ function clusters(boxes: Box[]): Box[][] {
       const b = boxes[j]
       const gx = Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w)
       const gy = Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h)
-      if (gx <= CLUSTER_GAP && gy <= CLUSTER_GAP) parent[find(i)] = find(j)
+      if (gx <= gap && gy <= gap) parent[find(i)] = find(j)
     }
   const groups = new Map<number, Box[]>()
   boxes.forEach((b, i) => {
@@ -83,21 +100,21 @@ function clusters(boxes: Box[]): Box[][] {
 }
 
 /** Joined bubbles are read down the chain; only level tops are read side by side. */
-function orderCluster(boxes: Box[], direction: Direction): Box[] {
+function orderCluster(boxes: Box[], direction: Direction, t: OrderTuning): Box[] {
   const rows: Box[][] = []
   for (const b of [...boxes].sort((a, c) => a.y - c.y)) {
     const first = rows[rows.length - 1]?.[0]
-    if (first && b.y - first.y < 0.5 * Math.min(b.h, first.h)) rows[rows.length - 1].push(b)
+    if (first && b.y - first.y < t.rowOverlap * Math.min(b.h, first.h)) rows[rows.length - 1].push(b)
     else rows.push([b])
   }
   const sign = direction === 'rtl' ? -1 : 1
   return rows.flatMap((r) => r.sort((a, c) => sign * (a.x + a.w / 2 - (c.x + c.w / 2))))
 }
 
-function orderInPanel(boxes: Box[], direction: Direction): Box[] {
+function orderInPanel(boxes: Box[], direction: Direction, t: OrderTuning): Box[] {
   if (!boxes.length) return []
-  const keyed = clusters(boxes).map((g) => ({ ...bounds(g), g }))
-  return sortReadingOrder(keyed, direction).flatMap((k) => orderCluster((k as (typeof keyed)[number]).g, direction))
+  const keyed = clusters(boxes, t.clusterGap).map((g) => ({ ...bounds(g), g }))
+  return sortReadingOrder(keyed, direction, t.rowOverlap).flatMap((k) => orderCluster((k as (typeof keyed)[number]).g, direction, t))
 }
 
 function panelFor(b: Box, panels: Box[]): number {
@@ -124,11 +141,18 @@ function panelFor(b: Box, panels: Box[]): number {
 }
 
 /** Panel by panel, cluster by cluster, row by row. */
-export function orderBubbles(boxes: Box[], panels: Box[] | undefined, direction: Direction): Box[] {
-  if (!panels || panels.length < 2) return orderInPanel(boxes, direction)
+export function orderBubbles(boxes: Box[], panels: Box[] | undefined, direction: Direction, t: OrderTuning = tuning): Box[] {
+  if (!t.panels || !panels || panels.length < 2) return orderInPanel(boxes, direction, t)
   const groups: Box[][] = panels.map(() => [])
   for (const b of boxes) groups[panelFor(b, panels)].push(b)
-  return groups.flatMap((g) => orderInPanel(g, direction))
+  return groups.flatMap((g) => orderInPanel(g, direction, t))
+}
+
+export function iou(a: Box, b: Box): number {
+  const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
+  const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
+  const inter = ix * iy
+  return inter / (a.w * a.h + b.w * b.h - inter + 1e-12)
 }
 
 /** Panels come from the server as [x, y, w, h] arrays. */

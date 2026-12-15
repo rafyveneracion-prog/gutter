@@ -12,6 +12,9 @@ Open the GitHub Pages address (`https://<your GitHub name>.github.io/<repository
 
 - **Add comics** opens the Files app: pick `.cbz` or `.cbr` files from iCloud Drive, Downloads, etc. They're copied into the app and kept on the phone, so they're readable with no connection.
 - **Bubbles** are found on the phone by the same AI as the PC version (a smaller copy, about 26 MB, downloaded once with the first comic). It works through a comic in the background, a page every second or so, and you can start reading right away.
+- **Fixing bubbles** (✏️ in the reader): tap a bubble for Earlier / Later / Delete right next to it. In **Add bubble**, tap a bubble the AI missed and it's found for you (from the AI's less-sure guesses, or by tracing the bubble's outline); drag to draw a box if it isn't.
+- **It learns from your fixes:** which of the AI's guesses to show (bubbles you delete or add move its cut-off) and the reading order you prefer. This applies at once to every page you haven't fixed. See and reset it in Settings › Learning from your fixes.
+- Analysis runs while Gutter is open, on any screen. Phones pause web apps in the background, so it picks up where it left off when you return; Gutter keeps the screen on while it works (Settings).
 - Library, collections, bookmarks, progress, bubble fixes and settings are all kept on the phone. Nothing is uploaded anywhere, and nothing syncs with the PC version.
 - Deleting the Home Screen app deletes its comics. Very large CBR files may not open on a phone (they're read into memory whole); convert them to CBZ.
 - Updates: when you open the app online it checks for a new version in the background, and uses it the next time you open it.

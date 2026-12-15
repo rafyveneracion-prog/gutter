@@ -19,7 +19,9 @@ import type {
 import { orderBubbles, toBoxes } from '../reader/geometry'
 import { analyzer } from './analyzer'
 import { comicRange, get, getAll, put, result, tx, updateComic, type BubbleRecord, type CollectionRecord } from './db'
+import { asBox } from './guesses'
 import { cleanUpImports, COMIC_FILE, importComic, wipeComic, type StoredComic } from './importer'
+import { loadLearned, makeLesson, relearn, shown } from './learn'
 import { panelOrder } from './panels'
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -75,8 +77,11 @@ async function byPage<T>(store: 'bubbles' | 'bookmarks', id: number): Promise<[n
 
 function pagePayload(rec: BubbleRecord | undefined, dir: Direction): PageBubbles {
   const panels = panelOrder(rec?.tree ?? null, dir)
-  if (rec?.user) return { edited: true, boxes: rec.user, panels }
-  return { edited: false, boxes: orderBubbles(rec?.ai ?? [], toBoxes(panels), dir), panels }
+  const candidates = rec?.cand ? [...rec.cand].sort((a, b) => b.c - a.c).map(asBox) : undefined
+  if (rec?.user) return { edited: true, boxes: rec.user, panels, candidates }
+  // with the cut-off learned from your fixes, when the AI's guesses were kept
+  const ai = rec?.cand ? shown(rec.cand) : (rec?.ai ?? [])
+  return { edited: false, boxes: orderBubbles(ai, toBoxes(panels), dir), panels, candidates }
 }
 
 function checkPage(c: Comic, page: number) {
@@ -160,7 +165,7 @@ export const localApi = {
       const [keys, values] = await Promise.all([result(s.getAllKeys(comicRange(id))), result(s.getAll(comicRange(id)))])
       keys.forEach((k, i) => {
         const r = values[i] as BubbleRecord
-        if (!r.user) s.put({ ...r, ai: null }, k)
+        if (!r.user) s.put({ ...r, ai: null, cand: null }, k)
       })
     })
     const c = await updateComic(id, (x) => {
@@ -217,14 +222,22 @@ export const localApi = {
     const c = await getComic(id)
     checkPage(c, page)
     const clean = cleanBoxes(boxes)
-    const rec = await setBubbleRecord(id, page, (r) => ({ ...r, user: clean }))
+    const rec = await setBubbleRecord(id, page, (r) => ({
+      ...r,
+      user: clean,
+      saved_at: now(),
+      // what this fix says about the AI's guesses, for learning
+      lesson: r.cand ? makeLesson(r.cand, clean) : null,
+    }))
+    relearn().catch((e) => console.warn('Learning from fixes failed', e))
     return pagePayload(rec, await direction(c))
   },
   /** Drop the hand-fixed version and let the AI analyze this page again. */
   async resetBubbles(id: number, page: number): Promise<PageBubbles> {
     const c = await getComic(id)
     checkPage(c, page)
-    const rec = await setBubbleRecord(id, page, (r) => ({ ...r, user: null }))
+    const rec = await setBubbleRecord(id, page, (r) => ({ ...r, user: null, lesson: null, saved_at: null }))
+    relearn().catch((e) => console.warn('Learning from fixes failed', e))
     if (c.bubble_status !== 'off' && c.bubble_status !== 'unavailable') analyzer.page(id, page)
     return pagePayload(rec, await direction(c))
   },
@@ -314,6 +327,10 @@ export const localApi = {
 
 /** Start-up: tidy interrupted imports, resume unfinished bubble analysis. */
 export async function startLocal() {
-  await cleanUpImports().catch(() => {})
-  for (const c of await listComics()) if (c.bubble_status === 'pending' || c.bubble_status === 'processing') analyzer.comic(c.id)
+  // resolves once what was learned is loaded (before the first page is shown)
+  await loadLearned().catch(() => {})
+  void (async () => {
+    await cleanUpImports().catch(() => {})
+    for (const c of await listComics()) if (c.bubble_status === 'pending' || c.bubble_status === 'processing') analyzer.comic(c.id)
+  })()
 }

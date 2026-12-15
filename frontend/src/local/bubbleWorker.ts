@@ -10,13 +10,16 @@
  */
 import * as ort from 'onnxruntime-web/wasm'
 import type { Box } from '../api'
-import { get, result, tx, updateComic, type BubbleRecord, type ComicRecord } from './db'
+import { get, result, tx, updateComic, type BubbleRecord, type Cand, type ComicRecord } from './db'
+import { BASE_CONFIDENCE, FLOOR, shown, type Thresholds } from './guesses'
 import { buildTree, findPanels, WORK_WIDTH } from './panels'
 
 declare const self: DedicatedWorkerGlobalScope
 
 const SIZE = 640
-const CONFIDENCE = 0.35 // same as BUBBLE_CONFIDENCE on the PC
+// Guesses are kept down to FLOOR (the app shows those above the cut-off it has
+// learned, normally 35% like the PC). Filtering after this NMS gives the same
+// boxes as running it at the higher cut-off.
 const IOU = 0.7
 const MAX_DET = 300
 
@@ -97,7 +100,7 @@ function iou(a: number[], b: number[]): number {
   return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter + 1e-9)
 }
 
-async function detectBubbles(bmp: ImageBitmap): Promise<Box[]> {
+async function detectBubbles(bmp: ImageBitmap): Promise<Cand[]> {
   // letterbox to SIZE x SIZE on grey, like Ultralytics
   const k = Math.min(SIZE / bmp.width, SIZE / bmp.height)
   const nw = Math.round(bmp.width * k)
@@ -125,8 +128,8 @@ async function detectBubbles(bmp: ImageBitmap): Promise<Box[]> {
   const [, channels, n] = output.dims as number[]
   const d = output.data as Float32Array
   const classes = channels - 4
-  type Cand = { b: number[]; score: number; cls: number }
-  const cands: Cand[] = []
+  type Raw = { b: number[]; score: number; cls: number }
+  const cands: Raw[] = []
   for (let j = 0; j < n; j++) {
     let score = 0
     let cls = 0
@@ -137,7 +140,7 @@ async function detectBubbles(bmp: ImageBitmap): Promise<Box[]> {
         cls = c
       }
     }
-    if (score < CONFIDENCE) continue
+    if (score < FLOOR) continue
     const cx = d[j]
     const cy = d[n + j]
     const w = d[2 * n + j]
@@ -147,21 +150,27 @@ async function detectBubbles(bmp: ImageBitmap): Promise<Box[]> {
   output.dispose?.()
   // non-maximum suppression, per class (Ultralytics' default)
   cands.sort((a, b) => b.score - a.score)
-  const kept: Cand[] = []
+  const kept: Raw[] = []
   for (const c of cands) {
     if (kept.length >= MAX_DET) break
     if (!kept.some((k2) => k2.cls === c.cls && iou(k2.b, c.b) > IOU)) kept.push(c)
   }
-  const out: Box[] = []
-  for (const { b } of kept) {
+  const out: Cand[] = []
+  for (const { b, score, cls } of kept) {
     const x1 = Math.max(0, (b[0] - left) / k / bmp.width)
     const y1 = Math.max(0, (b[1] - top) / k / bmp.height)
     const x2 = Math.min(1, (b[2] - left) / k / bmp.width)
     const y2 = Math.min(1, (b[3] - top) / k / bmp.height)
     if (x2 - x1 < 0.005 || y2 - y1 < 0.005) continue
-    out.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1 })
+    out.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, c: Math.round(score * 1000) / 1000, k: cls })
   }
   return out
+}
+
+/** The cut-offs learned from your fixes (src/local/learn.ts). */
+async function thresholds(): Promise<Thresholds> {
+  const l = await get<{ th?: Thresholds }>('kv', 'learned').catch(() => undefined)
+  return l?.th ?? [BASE_CONFIDENCE, BASE_CONFIDENCE]
 }
 
 /**
@@ -269,8 +278,9 @@ async function analyzePage(id: number, page: number, withAi: boolean): Promise<v
   const { bmp, isJpeg } = await pageBitmap(id, page)
   try {
     if (withAi && !rec?.user) {
-      const ai = await detectBubbles(bmp)
-      await saveBubbles(id, page, { ai, tree: panelTree(bmp, isJpeg, ai) })
+      const cand = await detectBubbles(bmp)
+      const ai = shown(cand, await thresholds())
+      await saveBubbles(id, page, { ai, cand, tree: panelTree(bmp, isJpeg, ai) })
     } else if (!rec?.tree) {
       await saveBubbles(id, page, { tree: panelTree(bmp, isJpeg, rec?.user ?? rec?.ai ?? []) })
     }

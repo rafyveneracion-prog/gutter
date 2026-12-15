@@ -26,6 +26,23 @@ export interface BubbleRecord {
   ai: Box[] | null // null: not analyzed yet
   user: Box[] | null // hand-fixed (list order is the reading order); null: not edited
   tree: PanelTree | null
+  /** Everything the AI thought might be a bubble (down to 10% sure). Pages analyzed before learning existed have none. */
+  cand?: Cand[] | null
+  /** What a hand fix taught: which of the AI's guesses were right. */
+  lesson?: Lesson | null
+  saved_at?: string | null // when the hand fix was saved
+}
+
+/** One AI guess: a box, how sure it was (0-1), and its kind (0 speech bubble, 1 other text). */
+export interface Cand extends Box {
+  c: number
+  k: number
+}
+
+/** [how sure, kind] of the AI's guesses on a fixed page, split by whether you kept them. */
+export interface Lesson {
+  pos: [number, number][]
+  neg: [number, number][]
 }
 
 export interface PanelTree {

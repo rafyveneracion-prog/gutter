@@ -9,7 +9,7 @@
  *    produced for either reading direction.
  */
 import type { Box, Direction } from '../api'
-import { sortReadingOrder } from '../reader/geometry'
+import { DEFAULT_TUNING, sortReadingOrder } from '../reader/geometry'
 import type { PanelTree } from './db'
 
 export const WORK_WIDTH = 360 // analysis resolution (px)
@@ -249,7 +249,7 @@ export function panelOrder(tree: PanelTree | null, direction: Direction): Rect[]
   if (tree.cut === 'v' && direction === 'rtl') kids = [...kids].reverse()
   else if (tree.cut === 'g') {
     const keyed = kids.map((k, i) => ({ x: k.r[0], y: k.r[1], w: k.r[2], h: k.r[3], i }))
-    kids = (sortReadingOrder(keyed, direction) as typeof keyed).map((b) => kids[b.i])
+    kids = (sortReadingOrder(keyed, direction, DEFAULT_TUNING.rowOverlap) as typeof keyed).map((b) => kids[b.i])
   }
   return kids.flatMap((k) => panelOrder(k, direction))
 }

@@ -71,8 +71,8 @@ async function startPhone() {
     location.reload()
     return
   }
+  await startLocal()
   render()
-  startLocal()
 }
 
 if (STANDALONE) {

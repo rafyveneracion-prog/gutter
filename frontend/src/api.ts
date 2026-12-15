@@ -50,6 +50,7 @@ export interface PageBubbles {
   edited: boolean
   boxes: Box[]
   panels?: number[][] // detected panels [x, y, w, h], in reading order
+  candidates?: Box[] // phone-only: every AI guess, surest first (for tap-to-add)
 }
 
 export interface BubbleData {

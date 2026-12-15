@@ -410,6 +410,21 @@ code.url { font-size: 15px; background: var(--surface-2); padding: 4px 8px; bord
 .ebox.sel .num { background: var(--accent); }
 .ebox.tapped .num { background: #7CFC9A; }
 .ebox .handle { position: absolute; right: -9px; bottom: -9px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 2px solid #000; cursor: nwse-resize; }
+/* actions for the selected bubble, just above it (below it near the top of the page) */
+.ebox-menu {
+  position: absolute; z-index: 2; transform: translate(-50%, calc(-100% - 18px)); display: flex; align-items: center; gap: 2px;
+  background: #17191e; border: 1px solid #353a45; border-radius: 12px; padding: 3px; box-shadow: 0 6px 20px rgba(0,0,0,.5);
+  line-height: normal; white-space: nowrap;
+}
+.ebox-menu.below { transform: translate(-50%, 18px); }
+.ebox-menu button {
+  display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; color: #fff;
+  font: 600 13px system-ui; padding: 8px 9px; border-radius: 9px; min-height: 38px;
+}
+.ebox-menu button:active { background: #2c313b; }
+.ebox-menu button:disabled { opacity: .35; }
+.ebox-menu button.del { color: #ff8a80; }
+.ebox-menu .pos { color: #aab; font: 600 12px system-ui; padding: 0 2px; }
 .draft { position: absolute; border: 2px dashed var(--accent); background: rgba(255,210,63,.15); pointer-events: none; }
 .editor .btn { background: #262a32; border-color: #353a45; color: #fff; }
 .editor .btn.primary { background: var(--accent); color: var(--accent-text); }

@@ -11,3 +11,7 @@ export const analyzer = {
 }
 
 export const useAnalyzer = (): AnalyzerState => idle
+
+export const keepAwakeSupported = () => false
+export const keepAwakeOn = () => false
+export const setKeepAwake = (_on: boolean) => {}

@@ -25,7 +25,52 @@ let worker: Worker | null = null
 function set(patch: Partial<AnalyzerState>) {
   state = { ...state, ...patch }
   listeners.forEach((l) => l())
+  keepAwake()
 }
+
+// ---- keep the screen on while bubbles are being found ----
+// A phone stops a web app as soon as it's in the background or the screen
+// locks (iPhones allow no background work for web apps at all). Analysis
+// then just pauses and carries on where it left off when Gutter is open again.
+// So that it isn't cut short by the screen locking itself, Gutter can keep the
+// screen on while it works (only while it's open and in front).
+
+const AWAKE_KEY = 'gutter.keepAwake'
+let lock: WakeLockSentinel | null = null
+let asking = false
+
+export const keepAwakeSupported = () => 'wakeLock' in navigator
+export const keepAwakeOn = () => localStorage.getItem(AWAKE_KEY) !== '0'
+export function setKeepAwake(on: boolean) {
+  localStorage.setItem(AWAKE_KEY, on ? '1' : '0')
+  keepAwake()
+}
+
+function keepAwake() {
+  const want = keepAwakeOn() && state.busyComic !== null && document.visibilityState === 'visible'
+  if (want && !lock && !asking && keepAwakeSupported()) {
+    asking = true
+    navigator.wakeLock
+      .request('screen')
+      .then((l) => {
+        lock = l
+        l.addEventListener('release', () => {
+          if (lock === l) lock = null
+        })
+        keepAwake() // finished meanwhile?
+      })
+      .catch(() => {})
+      .finally(() => {
+        asking = false
+      })
+  } else if (!want && lock) {
+    const l = lock
+    lock = null
+    l.release().catch(() => {})
+  }
+}
+
+document.addEventListener('visibilitychange', keepAwake)
 
 const abs = (path: string) => new URL(BASE + path, location.href).href
 

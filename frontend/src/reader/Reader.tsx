@@ -691,6 +691,7 @@ export default function Reader() {
           direction={direction}
           initial={pageBoxes}
           panels={bubbles?.pages[String(page)]?.panels}
+          candidates={bubbles?.pages[String(page)]?.candidates}
           edited={!!bubbles?.pages[String(page)]?.edited}
           onCancel={() => setEditing(false)}
           onSaved={onEditorSaved}
