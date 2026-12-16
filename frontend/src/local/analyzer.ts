@@ -72,6 +72,40 @@ function keepAwake() {
 
 document.addEventListener('visibilitychange', keepAwake)
 
+// ---- speed: how hard the phone works ----
+// The bubble AI is heavy maths; flat out on every core a phone gets hot.
+// Gentler speeds use fewer cores and rest after each page (a multiple of the
+// time the page took), so the phone can shed heat.
+
+export type Speed = 'cool' | 'balanced' | 'fast'
+const SPEED_KEY = 'gutter.speed'
+const SPEEDS: Record<Speed, { threads: number; rest: number }> = {
+  cool: { threads: 1, rest: 2 },
+  balanced: { threads: 2, rest: 1 },
+  fast: { threads: 4, rest: 0 },
+}
+export const getSpeed = (): Speed => {
+  const v = localStorage.getItem(SPEED_KEY)
+  return v === 'cool' || v === 'fast' ? v : 'balanced'
+}
+let workerThreads = 0
+
+export function setSpeed(s: Speed) {
+  localStorage.setItem(SPEED_KEY, s)
+  if (!worker) return
+  worker.postMessage({ type: 'rest', rest: SPEEDS[s].rest } satisfies ToWorker)
+  // the number of cores is fixed once the AI has started: restart it when idle
+  if (state.busyComic === null) restartIfNeeded()
+}
+
+function restartIfNeeded() {
+  if (worker && workerThreads !== SPEEDS[getSpeed()].threads) {
+    worker.terminate()
+    worker = null
+    if (state.model !== 'error') set({ model: 'idle' })
+  }
+}
+
 const abs = (path: string) => new URL(BASE + path, location.href).href
 
 function ensureWorker(): Worker {
@@ -82,11 +116,16 @@ function ensureWorker(): Worker {
     if (m.type === 'model')
       set({ model: m.state, error: m.error ?? '', modelLoaded: m.loaded ?? state.modelLoaded, modelTotal: m.total ?? state.modelTotal })
     else if (m.type === 'busy') set({ busyComic: m.id, queued: Math.max(0, state.queued - 1) })
-    else if (m.type === 'idle') set({ busyComic: null, queued: 0 })
+    else if (m.type === 'idle') {
+      set({ busyComic: null, queued: 0 })
+      restartIfNeeded()
+    }
     else if (m.type === 'progress') changeListeners.forEach((l) => l(m.id))
   }
   worker.onerror = (e) => set({ model: 'error', error: `Bubble AI stopped: ${e.message || 'unknown error'}` })
-  const init: ToWorker = { type: 'init', modelUrl: abs(MODEL_FILE), wasmBase: abs('ort/') }
+  const speed = SPEEDS[getSpeed()]
+  workerThreads = speed.threads
+  const init: ToWorker = { type: 'init', modelUrl: abs(MODEL_FILE), wasmBase: abs('ort/'), ...speed }
   worker.postMessage(init)
   return worker
 }

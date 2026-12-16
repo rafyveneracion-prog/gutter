@@ -24,7 +24,8 @@ const IOU = 0.7
 const MAX_DET = 300
 
 export type ToWorker =
-  | { type: 'init'; modelUrl: string; wasmBase: string }
+  | { type: 'init'; modelUrl: string; wasmBase: string; threads: number; rest: number }
+  | { type: 'rest'; rest: number }
   | { type: 'comic'; id: number }
   | { type: 'page'; id: number; page: number }
 
@@ -40,6 +41,12 @@ let modelUrl = ''
 let session: ort.InferenceSession | null = null
 let loading: Promise<boolean> | null = null
 let modelError = ''
+/**
+ * Pause after each page of a comic, as a multiple of the time the page took,
+ * so the phone gets to cool down (see the speed setting in analyzer.ts).
+ */
+let rest = 0
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 async function fetchModel(): Promise<ArrayBuffer> {
   const res = await fetch(modelUrl)
@@ -321,15 +328,18 @@ async function processComic(id: number) {
   for (let page = started.bubble_done_pages; page < started.page_count; page++) {
     const now = await get<ComicRecord>('comics', id)
     if (!now || now.bubble_status !== 'processing') return // deleted, or analysis restarted
+    const t0 = performance.now()
     try {
       await analyzePage(id, page, true)
     } catch (e) {
       console.warn(`Bubble detection failed on comic ${id} page ${page}:`, e)
     }
+    const took = performance.now() - t0
     await updateComic(id, (x) => {
       if (x.bubble_status === 'processing') x.bubble_done_pages = page + 1
     })
     post({ type: 'progress', id, page })
+    if (rest > 0 && page + 1 < started.page_count) await sleep(Math.min(took * rest, 20_000))
   }
   await updateComic(id, (x) => {
     if (x.bubble_status === 'processing') x.bubble_status = 'done'
@@ -345,7 +355,7 @@ async function run() {
   running = true
   while (queue.length) {
     const job = queue.shift()!
-    if (job.type === 'init') continue
+    if (job.type === 'init' || job.type === 'rest') continue
     post({ type: 'busy', id: job.id })
     try {
       if (job.type === 'comic') await processComic(job.id)
@@ -367,7 +377,12 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
     modelUrl = m.modelUrl
     ort.env.wasm.wasmPaths = m.wasmBase
     // several threads need a "cross-origin isolated" page; otherwise one
-    ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1
+    ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(m.threads, navigator.hardwareConcurrency || 1)) : 1
+    rest = m.rest
+    return
+  }
+  if (m.type === 'rest') {
+    rest = m.rest
     return
   }
   if (queue.some((q) => q.type === m.type && q.id === m.id && (m.type !== 'page' || (q as typeof m).page === m.page))) return

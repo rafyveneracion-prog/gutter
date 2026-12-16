@@ -2,12 +2,18 @@
 import { useEffect, useState } from 'react'
 import { api, formatBytes, type ServerInfo } from '../api'
 import Icon from '../components/Icon'
-import { keepAwakeOn, keepAwakeSupported, setKeepAwake, useAnalyzer } from '../local/analyzer'
+import { getSpeed, keepAwakeOn, keepAwakeSupported, setKeepAwake, setSpeed, useAnalyzer, type Speed } from '../local/analyzer'
 import { BASE_CONFIDENCE } from '../local/guesses'
 import { forget, useLearned } from '../local/learn'
 import { useStorageEstimate } from '../offline'
 
 const installed = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+
+const SPEED_TEXT: Record<Speed, string> = {
+  cool: 'Uses one core and rests twice as long as it works. The phone stays cool; a comic takes several times longer.',
+  balanced: 'Uses two cores and rests as long as it works: much less heat than Fast, at about a third of its pace.',
+  fast: 'Uses up to four cores with no rest. Quickest, but the phone gets hot (especially while charging).',
+}
 
 export function aiStatusText(s: ReturnType<typeof useAnalyzer>): string {
   if (s.model === 'error') return s.error
@@ -23,6 +29,7 @@ export default function DeviceSettings() {
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const ai = useAnalyzer()
   const [awake, setAwake] = useState(keepAwakeOn)
+  const [speed, setSpeedState] = useState(getSpeed)
   const est = useStorageEstimate([info])
 
   useEffect(() => {
@@ -80,6 +87,26 @@ export default function DeviceSettings() {
             Runs on this device; nothing is uploaded anywhere. It works while Gutter is open (on any screen, also while you read). Phones pause
             web apps in the background, so it carries on where it left off when you come back.
           </div>
+        </div>
+      </div>
+      <div className="setting">
+        <div className="label">
+          <div>Bubble AI speed</div>
+          <div>{SPEED_TEXT[speed]}</div>
+        </div>
+        <div className="segmented">
+          {(['cool', 'balanced', 'fast'] as const).map((s) => (
+            <button
+              key={s}
+              className={s === speed ? 'on' : ''}
+              onClick={() => {
+                setSpeed(s)
+                setSpeedState(s)
+              }}
+            >
+              {s[0].toUpperCase() + s.slice(1)}
+            </button>
+          ))}
         </div>
       </div>
       {keepAwakeSupported() && (
