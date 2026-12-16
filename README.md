@@ -8,7 +8,12 @@ It comes in two versions built from the same code:
 
 ## Phone-only version
 
-Open the GitHub Pages address (`https://<your GitHub name>.github.io/<repository>/`) in **Safari**, then tap Share › **Add to Home Screen** and always open Gutter from there.
+**Try it:** https://rafyveneracion-prog.github.io/gutter/
+
+Install it, then always open Gutter from the Home Screen:
+
+- **iPhone / iPad:** open the address in **Safari**, tap Share (the square with an arrow) › **Add to Home Screen**.
+- **Android:** open it in **Chrome**, tap ⋮ › **Add to Home screen** or **Install app**.
 
 - **Add comics** opens the Files app: pick `.cbz` or `.cbr` files from iCloud Drive, Downloads, etc. They're copied into the app and kept on the phone, so they're readable with no connection.
 - **Bubbles** are found on the phone by the same AI as the PC version (a smaller copy, about 26 MB, downloaded once with the first comic). It works through a comic in the background, a page every second or so, and you can start reading right away.
@@ -18,6 +23,10 @@ Open the GitHub Pages address (`https://<your GitHub name>.github.io/<repository
 - Library, collections, bookmarks, progress, bubble fixes and settings are all kept on the phone. Nothing is uploaded anywhere, and nothing syncs with the PC version.
 - Deleting the Home Screen app deletes its comics. Very large CBR files may not open on a phone (they're read into memory whole); convert them to CBZ.
 - Updates: when you open the app online it checks for a new version in the background, and uses it the next time you open it.
+
+### Sharing it
+
+Anyone can use the phone-only version: just send them the address above. Each person gets their own separate copy in their own browser. Their comics and reading data stay on their phone; nobody (including you) can see anyone else's. Gutter has no accounts, ads or tracking, and comes with no comics: everyone reads the files they already have.
 
 Build it yourself with `cd frontend; npm run build:phone` (output in `frontend/dist-phone/`). Every push to `main` rebuilds and republishes it (`.github/workflows/pages.yml`).
 
@@ -98,3 +107,15 @@ frontend/src/local/  phone-only version: db (on-device storage) · localApi (sam
                  archive (CBZ/CBR in the browser) · bubbleWorker (bubble AI + panels) · panels
 frontend/models/ the phone version's bubble AI (AGPL-3.0, see its README)
 ```
+
+## Licence
+
+Copyright © 2026 the Gutter authors.
+
+Gutter is free software: you can redistribute it and/or modify it under the terms of the
+[GNU Affero General Public License, version 3](LICENSE), as published by the Free Software Foundation.
+It is distributed in the hope that it will be useful, but **without any warranty**; see the licence for details.
+
+The AGPL means that if you run a changed copy of Gutter for other people (including as a website), you must offer them its source code under the same licence. It applies because Gutter's bubble AI, [comic-speech-bubble-detector-yolov8m](https://huggingface.co/ogkalu/comic-speech-bubble-detector-yolov8m) by ogkalu, is built on [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics), which is AGPL-3.0.
+
+Other parts keep their own licences: ONNX Runtime Web (MIT), node-unrar-js (MIT, with RARLAB's UnRAR), zip.js (BSD-3-Clause), React and React Router (MIT); and, in the PC version, FastAPI, SQLModel, Pillow, PyTorch and 7-Zip. Settings › About in the app lists the credits.

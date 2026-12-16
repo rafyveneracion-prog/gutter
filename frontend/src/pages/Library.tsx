@@ -6,6 +6,7 @@ import ComicEditDialog from '../components/ComicEditDialog'
 import ComicPicker from '../components/ComicPicker'
 import { CollectionCard, NameDialog } from '../components/Collections'
 import Icon from '../components/Icon'
+import InstallHint, { isInstalled } from '../components/InstallHint'
 import { useToast } from '../components/Toasts'
 import { useCollections } from '../useCollections'
 import { useComics } from '../useComics'
@@ -205,10 +206,18 @@ export default function Library() {
         <div className="empty">
           <h2>Your library is empty</h2>
           {STANDALONE ? (
-            <p>
-              Tap “Add comics” and pick your .cbz or .cbr files, from the Files app, iCloud Drive or your downloads. They’re kept on this
-              device, so you can read them anywhere, even with no connection.
-            </p>
+            <>
+              <p>
+                Tap “Add comics” and pick .cbz or .cbr comic files you have, from the Files app, iCloud Drive or your downloads. They’re
+                kept on this device, so you can read them anywhere, even with no connection. Nothing is uploaded.
+              </p>
+              {!isInstalled() && (
+                <>
+                  <h3>First, add Gutter to your Home Screen</h3>
+                  <InstallHint />
+                </>
+              )}
+            </>
           ) : (
             <p>Add your downloaded .cbz or .cbr comics with “Add comics”, or drag them onto this page.</p>
           )}

@@ -254,6 +254,12 @@ span.offline-progress { flex-direction: row; align-items: center; gap: 6px; }
 
 .empty { text-align: center; padding: 64px 16px; color: var(--muted); }
 .empty h2 { color: var(--text); }
+.empty h3 { color: var(--text); font-size: 15px; margin: 28px 0 6px; }
+.empty p, .empty .install-hint { max-width: 460px; margin-left: auto; margin-right: auto; }
+.install-hint .btn { margin-top: 10px; }
+.about-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.credits { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.credits li { margin: 2px 0; }
 
 .dropzone-overlay {
   position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; pointer-events: none;

@@ -4,6 +4,7 @@ import { screenInfo } from '../viewport'
 import { useSettings } from '../settings'
 import OfflineSettings from './OfflineSettings'
 import WatchSettings from './WatchSettings'
+import About from './About'
 import DeviceSettings, { aiStatusText } from './DeviceSettings'
 import { useAnalyzer } from '../local/analyzer'
 import { STANDALONE } from '../local/mode'
@@ -154,6 +155,7 @@ export default function SettingsPage() {
           <ServerSettings info={info} />
         </>
       )}
+      <About />
     </div>
   )
 }

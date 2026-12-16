@@ -2,12 +2,12 @@
 import { useEffect, useState } from 'react'
 import { api, formatBytes, type ServerInfo } from '../api'
 import Icon from '../components/Icon'
+import InstallHint, { isInstalled } from '../components/InstallHint'
 import { getSpeed, keepAwakeOn, keepAwakeSupported, setKeepAwake, setSpeed, useAnalyzer, type Speed } from '../local/analyzer'
 import { BASE_CONFIDENCE } from '../local/guesses'
 import { forget, useLearned } from '../local/learn'
 import { useStorageEstimate } from '../offline'
 
-const installed = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 
 const SPEED_TEXT: Record<Speed, string> = {
   cool: 'Uses one core and rests twice as long as it works. The phone stays cool; a comic takes several times longer.',
@@ -45,16 +45,13 @@ export default function DeviceSettings() {
   return (
     <section className="settings-group">
       <h2>On this device</h2>
-      {!installed() && (
+      {!isInstalled() && (
         <div className="setting">
           <div className="label">
             <div>
               <Icon name="download" size={16} /> Add Gutter to your Home Screen
             </div>
-            <div>
-              In Safari, tap Share › <b>Add to Home Screen</b>. It then opens like an app, works with no connection, and Safari won’t clear your
-              comics when you haven’t opened it for a while.
-            </div>
+            <InstallHint />
           </div>
         </div>
       )}
